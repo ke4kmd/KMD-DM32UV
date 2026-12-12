@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.data
+*.csv
+*.ini
+*.bin
+*.exe
+*.dll
+*.zip
+*.json
+.env*
+build/
+dist/
+*.spec

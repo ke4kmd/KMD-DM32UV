@@ -1,0 +1,2 @@
+KMD DM-32UV APRS integration v0.3.2
+Radio firmware remains unmodified. Full-screen analog/digital APRS is a future feature. APRS.fi HTTPS queries are supported in Windows CPS only. Internet station lookup does not imply APRS message send/receive over RF.

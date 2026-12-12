@@ -1,0 +1,43 @@
+name: Publish KMD DM-32UV 0.4.0 BETA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/public-beta.yml']
+concurrency: dm32uv-040-beta
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ke4kmd/KMD-DM32UV'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v0.4.0-BETA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify Windows build and public firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/actions/runs/48913912601 --jq .head_sha)" = 05e9c8de9cafb71029407925e937f4918040ebe0
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16589427092/zip > windows.zip
+          echo "0fec5fa9a4981db6a5814d773623094caed827f27cf4c156fdfad7d919702881  windows.zip" | sha256sum -c -
+          echo "8bd8ca6537b0248ab2e701d623238bf9e44ee09646ccd61143b29a0817fe74dc  Firmware/KMD-DM32UV-0.4.0-BETA-no-codec.bin" | sha256sum -c -
+          mkdir -p windows assets
+          unzip -q windows.zip KMD_CPS.exe KMD_Branding.exe KMD_DM32UV_Startup_240x320.bmp -d windows
+          cp README.md Docs/US-CB-and-223500-RX.yaml Docs/RELEASE-0.4.0-BETA.md windows/
+          cp -r Docs/Screens windows/
+          (cd windows && zip -qr ../assets/KMD-DM32UV-0.4.0-BETA-Windows-x64.zip .)
+          zip -qr assets/KMD-DM32UV-0.4.0-BETA-Firmware-no-codec.zip Firmware/KMD-DM32UV-0.4.0-BETA-no-codec.bin Firmware/{AUTHORS,CONTRIBUTORS,LICENSE,Notices,kmd.patch,build.sh} README.md Docs/RELEASE-0.4.0-BETA.md Docs/US-CB-and-223500-RX.yaml
+          cp Docs/US-CB-and-223500-RX.yaml Docs/RELEASE-0.4.0-BETA.md assets/
+          (cd assets && sha256sum *.zip *.yaml *.md > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Publish complete public prerelease
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" assets/* --target "$GITHUB_SHA" --prerelease --title "KMD DM-32UV 0.4.0 BETA" --notes-file Docs/RELEASE-0.4.0-BETA.md
+          gh release view "$TAG" --json assets,isDraft,isPrerelease,url

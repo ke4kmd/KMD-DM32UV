@@ -1,0 +1,45 @@
+version: "0.15.1"
+channels:
+  - {fm: {id: "ch1", name: "CB 01 AM", rxFrequency: "26.965 MHz", txFrequency: "26.965 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch2", name: "CB 02 AM", rxFrequency: "26.975 MHz", txFrequency: "26.975 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch3", name: "CB 03 AM", rxFrequency: "26.985 MHz", txFrequency: "26.985 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch4", name: "CB 04 AM", rxFrequency: "27.005 MHz", txFrequency: "27.005 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch5", name: "CB 05 AM", rxFrequency: "27.015 MHz", txFrequency: "27.015 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch6", name: "CB 06 AM", rxFrequency: "27.025 MHz", txFrequency: "27.025 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch7", name: "CB 07 AM", rxFrequency: "27.035 MHz", txFrequency: "27.035 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch8", name: "CB 08 AM", rxFrequency: "27.055 MHz", txFrequency: "27.055 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch9", name: "CB 09 AM", rxFrequency: "27.065 MHz", txFrequency: "27.065 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch10", name: "CB 10 AM", rxFrequency: "27.075 MHz", txFrequency: "27.075 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch11", name: "CB 11 AM", rxFrequency: "27.085 MHz", txFrequency: "27.085 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch12", name: "CB 12 AM", rxFrequency: "27.105 MHz", txFrequency: "27.105 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch13", name: "CB 13 AM", rxFrequency: "27.115 MHz", txFrequency: "27.115 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch14", name: "CB 14 AM", rxFrequency: "27.125 MHz", txFrequency: "27.125 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch15", name: "CB 15 AM", rxFrequency: "27.135 MHz", txFrequency: "27.135 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch16", name: "CB 16 AM", rxFrequency: "27.155 MHz", txFrequency: "27.155 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch17", name: "CB 17 AM", rxFrequency: "27.165 MHz", txFrequency: "27.165 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch18", name: "CB 18 AM", rxFrequency: "27.175 MHz", txFrequency: "27.175 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch19", name: "CB 19 AM", rxFrequency: "27.185 MHz", txFrequency: "27.185 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch20", name: "CB 20 AM", rxFrequency: "27.205 MHz", txFrequency: "27.205 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch21", name: "CB 21 AM", rxFrequency: "27.215 MHz", txFrequency: "27.215 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch22", name: "CB 22 AM", rxFrequency: "27.225 MHz", txFrequency: "27.225 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch23", name: "CB 23 AM", rxFrequency: "27.255 MHz", txFrequency: "27.255 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch24", name: "CB 24 AM", rxFrequency: "27.235 MHz", txFrequency: "27.235 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch25", name: "CB 25 AM", rxFrequency: "27.245 MHz", txFrequency: "27.245 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch26", name: "CB 26 AM", rxFrequency: "27.265 MHz", txFrequency: "27.265 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch27", name: "CB 27 AM", rxFrequency: "27.275 MHz", txFrequency: "27.275 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch28", name: "CB 28 AM", rxFrequency: "27.285 MHz", txFrequency: "27.285 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch29", name: "CB 29 AM", rxFrequency: "27.295 MHz", txFrequency: "27.295 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch30", name: "CB 30 AM", rxFrequency: "27.305 MHz", txFrequency: "27.305 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch31", name: "CB 31 AM", rxFrequency: "27.315 MHz", txFrequency: "27.315 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch32", name: "CB 32 AM", rxFrequency: "27.325 MHz", txFrequency: "27.325 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch33", name: "CB 33 AM", rxFrequency: "27.335 MHz", txFrequency: "27.335 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch34", name: "CB 34 AM", rxFrequency: "27.345 MHz", txFrequency: "27.345 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch35", name: "CB 35 AM", rxFrequency: "27.355 MHz", txFrequency: "27.355 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch36", name: "CB 36 AM", rxFrequency: "27.365 MHz", txFrequency: "27.365 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch37", name: "CB 37 AM", rxFrequency: "27.375 MHz", txFrequency: "27.375 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch38", name: "CB 38 AM", rxFrequency: "27.385 MHz", txFrequency: "27.385 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch39", name: "CB 39 AM", rxFrequency: "27.395 MHz", txFrequency: "27.395 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch40", name: "CB 40 AM", rxFrequency: "27.405 MHz", txFrequency: "27.405 MHz", rxOnly: true, bandwidth: "Narrow"}}
+  - {fm: {id: "ch41", name: "1.25 m RX", rxFrequency: "223.500 MHz", txFrequency: "223.500 MHz", rxOnly: true, bandwidth: "Narrow"}}
+zones:
+  - {id: "zone1", name: "KMD 1", A: ["ch1", "ch2", "ch3", "ch4", "ch5", "ch6", "ch7", "ch8", "ch9", "ch10", "ch11", "ch12", "ch13", "ch14", "ch15", "ch16", "ch17", "ch18", "ch19", "ch20", "ch21", "ch22", "ch23", "ch24", "ch25", "ch26", "ch27", "ch28", "ch29", "ch30", "ch31", "ch32", "ch33", "ch34", "ch35", "ch36", "ch37", "ch38", "ch39", "ch40", "ch41"], B: []}

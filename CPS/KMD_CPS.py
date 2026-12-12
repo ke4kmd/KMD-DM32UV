@@ -1,24 +1,31 @@
-"""Independent KMD CPS v0.3.2 offline editor with optional APRS.fi lookup. No CHIRP dependencies or radio protocol."""
+"""Independent KMD CPS v0.4.0 BETA offline editor with optional APRS.fi lookup. No CHIRP dependencies or radio protocol."""
 import csv, json, shutil, tkinter as tk
 import urllib.parse, urllib.request, urllib.error, datetime, re
 from tkinter import ttk, filedialog, messagebox, colorchooser
 from pathlib import Path
-VERSION='0.3.2'; MAX_CONTACTS=150000
-FIELDS=['Name','RX Frequency','TX Frequency','Mode','Bandwidth','Power','Color Code','Time Slot','Talkgroup','Notes']
-class KMD:
+VERSION='0.4.0 BETA'; MAX_CONTACTS=150000
+FIELDS=['Name','RX Frequency','TX Frequency','Mode','Bandwidth','Power','Color Code','Time Slot','Talkgroup','NAC','RAN','NXDN rate','Notes']
+from panel import Panel
+from bridge import MODES,check
+import webbrowser
+class KMD(Panel):
  def __init__(self,root):
-  self.root=root;root.title(f'KMD DM-32UV CPS v{VERSION} — OFFLINE DEVELOPMENT');root.geometry('1080x720')
-  self.channels=[];self.contacts=[];self.aprs_inbox=[];self.project=None;self.aprs_defaults={'enabled':False,'callsign':'','ssid':'9','frequency_mhz':'144.390','path':'WIDE1-1,WIDE2-1','symbol':'/>','comment':'KMD DM-32UV','beacon_interval_min':'10','latitude':'','longitude':'','tx_delay_ms':'300'};self.bg='#FFFFFF';self.mode=tk.StringVar(value='Original');self.bright=tk.IntVar(value=80)
-  ttk.Label(root,text=f'KMD DM-32UV CPS v{VERSION}',font=('Arial',18,'bold')).pack(anchor='w',padx=12,pady=5)
-  ttk.Label(root,text='INDEPENDENT KMD APPLICATION — OFFLINE ONLY. Does not read, write, or flash a radio.',foreground='#9A3100').pack(anchor='w',padx=12)
-  bar=ttk.Frame(root);bar.pack(fill='x',padx=10,pady=8)
-  for name,fun in [('New',self.new),('Open Project',self.open),('Save Project',self.save),('Backup Project',self.backup),('Import Channels CSV',self.import_channels),('Export Channels CSV',self.export_channels),('Validate',self.validate)]:ttk.Button(bar,text=name,command=fun).pack(side='left',padx=2)
-  tabs=ttk.Notebook(root);tabs.pack(fill='both',expand=True,padx=10,pady=5)
+  self.root=root;root.title(f'KMD DM-32UV CPS v{VERSION} — OFFLINE DEVELOPMENT');root.geometry('1230x735')
+  self.channels=[];self.contacts=[];self.aprs_inbox=[];self.project=None;self.aprs_defaults={'enabled':False,'callsign':'','ssid':'9','frequency_mhz':'144.390','ctcss_hz':'100.0','path':'WIDE1-1,WIDE2-1','symbol':'/>','comment':'KMD DM-32UV','beacon_interval_min':'10','latitude':'','longitude':'','tx_delay_ms':'300'};self.bg='#FFFFFF';self.mode=tk.StringVar(value='Original');self.bright=tk.IntVar(value=80)
+  self.bar=bar=ttk.Frame(root);bar.pack(fill='x',padx=8,pady=5)
+  self.status=tk.StringVar(value='KMD extension   •   Use Baofeng CPS for stock radios. YAML exports are receive-only.')
+  self.statusbar=ttk.Label(root,textvariable=self.status);self.statusbar.pack(side='bottom',fill='x',padx=12,pady=4)
+  for name,fun in [('Baofeng CPS',self.factory),('New',self.new),('Open',self.open),('Save',self.save),('Backup',self.backup),('Import CSV',self.import_channels),('Export CSV',self.export_channels),('Validate',self.validate),('Export YAML',self.export_rf),('RF editor',lambda:webbrowser.open('https://radiofoundry.org/codeplug/'))]:ttk.Button(bar,text=name,command=fun).pack(side='left',padx=2)
+  tabs=self.layout(root)
   ch=ttk.Frame(tabs);tabs.add(ch,text='Channels');self.tree=ttk.Treeview(ch,columns=FIELDS,show='headings',height=14)
-  for f in FIELDS:self.tree.heading(f,text=f);self.tree.column(f,width=105)
+  for f,w in zip(FIELDS,[135,105,105,95,90,72,95,80,85,55,55,90,180]):self.tree.heading(f,text=f);self.tree.column(f,width=w,stretch=False)
+  sx=ttk.Scrollbar(ch,orient='horizontal',command=self.tree.xview);sx.pack(side='bottom',fill='x')
+  sy=ttk.Scrollbar(ch,command=self.tree.yview);sy.pack(side='right',fill='y')
+  self.tree.config(xscrollcommand=sx.set,yscrollcommand=sy.set)
+  self.tree.bind('<Double-1>',lambda e:self.edit())
   self.tree.pack(fill='both',expand=True)
   row=ttk.Frame(ch);row.pack(fill='x',pady=5)
-  for name,fun in [('Add Channel',self.add),('Edit Selected',self.edit),('Delete Selected',self.delete)]:ttk.Button(row,text=name,command=fun).pack(side='left',padx=3)
+  for name,fun in [('Add Channel',self.add),('Edit Selected',self.edit),('Delete Selected',self.delete),('Add CB 1–40 RX',lambda:self.add_band('CB')),('Add 223.500 RX',lambda:self.add_band('220'))]:ttk.Button(row,text=name,command=fun).pack(side='left',padx=3)
   ct=ttk.Frame(tabs);tabs.add(ct,text='DMR Contacts');ttk.Label(ct,text='CSV data-row limit: 150,000. Import/export here is an offline project function, NOT a radio transfer.').pack(anchor='w',pady=12)
   for name,fun in [('Import DMR Contacts CSV',self.import_contacts),('Export DMR Contacts CSV',self.export_contacts)]:ttk.Button(ct,text=name,command=fun).pack(anchor='w',pady=5)
   self.contact_info=ttk.Label(ct,text='Contacts loaded: 0');self.contact_info.pack(anchor='w',pady=10)
@@ -30,16 +37,17 @@ class KMD:
   ttk.Scale(dp,from_=10,to=100,variable=self.bright,command=lambda _:self.preview()).pack(fill='x',padx=90)
   self.screen=tk.Label(dp,font=('Consolas',19,'bold'),height=7,relief='ridge');self.screen.pack(pady=18)
   ap=ttk.Frame(tabs);tabs.add(ap,text='Analog APRS (Planning)')
-  ttk.Label(ap,text='APRS 1200-baud AFSK / AX.25 — offline configuration ONLY; no radio TX or firmware support yet.',foreground='#9A3100').pack(anchor='w',padx=12,pady=9)
+  ttk.Label(ap,text='North America • 144.390 MHz • 100.0 Hz TX tone for Voice Alert. Packet reception stays open.',foreground='#9A3100').pack(anchor='w',padx=12,pady=9)
   self.aprs_entries={};settings=ttk.Frame(ap);settings.pack(anchor='nw',padx=12)
-  for idx,(key,label) in enumerate([('callsign','Callsign'),('ssid','SSID (0-15)'),('frequency_mhz','APRS frequency MHz'),('path','Digipeater path'),('symbol','APRS symbol code'),('comment','Beacon comment'),('beacon_interval_min','Beacon interval (minutes)'),('latitude','Latitude (decimal degrees)'),('longitude','Longitude (decimal degrees)'),('tx_delay_ms','TX delay (ms)')]):
+  for idx,(key,label) in enumerate([('callsign','Callsign'),('ssid','SSID (0-15)'),('frequency_mhz','APRS frequency MHz'),('ctcss_hz','Voice Alert TX tone (Hz)'),('path','Digipeater path'),('symbol','APRS symbol code'),('comment','Beacon comment'),('beacon_interval_min','Beacon interval (minutes)'),('latitude','Latitude (decimal degrees)'),('longitude','Longitude (decimal degrees)'),('tx_delay_ms','TX delay (ms)')]):
    ttk.Label(settings,text=label).grid(row=idx,column=0,sticky='w',padx=4,pady=3)
-   entry=ttk.Entry(settings,width=40);entry.insert(0,self.aprs_defaults[key]);entry.grid(row=idx,column=1,padx=4,pady=3);self.aprs_entries[key]=entry
-  self.aprs_enabled=tk.BooleanVar(value=False);ttk.Checkbutton(ap,text='Enable in saved plan (does not enable radio transmission)',variable=self.aprs_enabled).pack(anchor='w',padx=12,pady=6)
+   entry=ttk.Combobox(settings,width=38,values=['100.0','Off']) if key=='ctcss_hz' else ttk.Entry(settings,width=40)
+   entry.insert(0,self.aprs_defaults[key]);entry.grid(row=idx,column=1,padx=4,pady=3);self.aprs_entries[key]=entry
+  self.aprs_enabled=tk.BooleanVar(value=False);ttk.Checkbutton(ap,text='Include the APRS channel and position profile in YAML',variable=self.aprs_enabled).pack(anchor='w',padx=12,pady=6)
   ttk.Button(ap,text='Validate APRS Plan',command=self.validate_aprs).pack(anchor='w',padx=12,pady=6)
-  self.aprs_result=ttk.Label(ap,text='APRS settings are for future firmware integration, not on-air operation.',wraplength=950);self.aprs_result.pack(anchor='w',padx=12,pady=6)
+  self.aprs_result=ttk.Label(ap,text='Set the beacon interval, symbol, delay and TX tone on the radio as well. Automatic transmission stays off by default.',wraplength=950);self.aprs_result.pack(anchor='w',padx=12,pady=6)
   inbox=ttk.Frame(tabs);tabs.add(inbox,text='APRS Full Screen Preview')
-  ttk.Label(inbox,text='Kenwood-style APRS message viewer — SAMPLE / OFFLINE ONLY. No packet reception or radio display changes.',foreground='#9A3100').pack(anchor='w',padx=10,pady=7)
+  ttk.Label(inbox,text='APRS station viewer   •   Imported or sample data   •   Use the radio for live RF packets',foreground='#9A3100').pack(anchor='w',padx=10,pady=7)
   ir=ttk.Frame(inbox);ir.pack(fill='x',padx=10)
   ttk.Button(ir,text='Load Sample Stations',command=self.load_aprs_samples).pack(side='left',padx=3)
   ttk.Button(ir,text='Import APRS Messages JSON',command=self.import_aprs_inbox).pack(side='left',padx=3)
@@ -58,8 +66,8 @@ class KMD:
   ttk.Button(frm,text='Look Up Station (Internet)',command=self.lookup_aprsfi).grid(row=2,column=1,sticky='w',pady=8)
   self.fi_result=tk.Text(fi,width=85,height=17,wrap='word',state='disabled');self.fi_result.pack(fill='both',expand=True,padx=12,pady=8)
   ttk.Label(fi,text='Data source: aprs.fi — https://aprs.fi/  |  API key stays in memory, not in saved project files.\nResults may be delayed, incomplete or inaccurate. Lookup is manual; no background polling.',wraplength=850).pack(anchor='w',padx=12,pady=8)
-  about=ttk.Frame(tabs);tabs.add(about,text='About / Safety');ttk.Label(about,text='KMD CPS is original standalone Python/Tkinter code. No CHIRP components are used.\n\nRadio protocol and native codeplug format are NOT implemented.\nNever flash a firmware file using this app.\nOnly use project JSON and CSV files until hardware integration is verified.',justify='left',font=('Arial',12)).pack(anchor='nw',padx=20,pady=20)
-  self.status=tk.StringVar(value='Ready — offline project editor');ttk.Label(root,textvariable=self.status).pack(anchor='w',padx=12,pady=5);self.preview()
+  about=ttk.Frame(tabs);tabs.add(about,text='About / Safety');ttk.Label(about,text='KMD CPS is original standalone Python/Tkinter code. No CHIRP components are used.\n\nRadio protocol and native codeplug format are NOT implemented.\nNever flash a firmware file using this app.\nExport receive-only YAML for RadioFoundry. Stock files stay in Baofeng CPS.',justify='left',font=('Arial',12)).pack(anchor='nw',padx=20,pady=20)
+  self.menus();self.preview()
  def lookup_aprsfi(self):
   call=self.fi_call.get().strip().upper();key=self.fi_key.get().strip()
   if not re.fullmatch(r'[A-Z0-9]{1,6}(?:-(?:[0-9]|1[0-5]))?',call):
@@ -69,7 +77,7 @@ class KMD:
   self.fi_result.config(state='normal');self.fi_result.delete('1.0','end');self.fi_result.insert('end','Requesting APRS.fi station data...');self.fi_result.config(state='disabled');self.root.update_idletasks()
   try:
    params=urllib.parse.urlencode({'name':call,'what':'loc','apikey':key,'format':'json'})
-   req=urllib.request.Request('https://api.aprs.fi/api/get?'+params,headers={'User-Agent':'KMD-CPS/0.3.2 (+https://aprs.fi/)'})
+   req=urllib.request.Request('https://api.aprs.fi/api/get?'+params,headers={'User-Agent':'KMD-CPS/0.4.0 BETA (+https://aprs.fi/)'})
    with urllib.request.urlopen(req,timeout=6) as resp:
     if resp.status!=200:raise ValueError('HTTP '+str(resp.status))
     payload=resp.read(200000)
@@ -114,7 +122,7 @@ class KMD:
  def export_aprs_inbox(self):
   path=filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('JSON','*.json')]);
   if path:Path(path).write_text(json.dumps(self.aprs_inbox,indent=2),encoding='utf-8')
- def new(self):self.channels=[];self.contacts=[];self.aprs_inbox=[];self.project=None;self.aprs_defaults={'enabled':False,'callsign':'','ssid':'9','frequency_mhz':'144.390','path':'WIDE1-1,WIDE2-1','symbol':'/>','comment':'KMD DM-32UV','beacon_interval_min':'10','latitude':'','longitude':'','tx_delay_ms':'300'};self.update_tree();self.contact_info.config(text='Contacts loaded: 0');self.status.set('New offline project')
+ def new(self):self.channels=[];self.contacts=[];self.aprs_inbox=[];self.project=None;self.aprs_defaults={'enabled':False,'callsign':'','ssid':'9','frequency_mhz':'144.390','ctcss_hz':'100.0','path':'WIDE1-1,WIDE2-1','symbol':'/>','comment':'KMD DM-32UV','beacon_interval_min':'10','latitude':'','longitude':'','tx_delay_ms':'300'};self.load_aprs({});self.refresh_aprs_inbox();self.update_tree();self.contact_info.config(text='Contacts loaded: 0');self.status.set('New offline project')
  def add(self):self.form()
  def edit(self):
   sel=self.tree.selection()
@@ -127,7 +135,9 @@ class KMD:
   for i,f in enumerate(FIELDS):
    ttk.Label(win,text=f).grid(row=i,column=0,sticky='w',padx=8,pady=3)
    if f=='Mode':
-    w=ttk.Combobox(win,values=['Analog FM','DMR'],state='readonly');w.set(old.get(f,'Analog FM'))
+    w=ttk.Combobox(win,values=MODES,state='readonly');w.set(old.get(f,self.filter if self.filter in MODES else 'Analog FM'))
+   elif f=='NXDN rate':
+    w=ttk.Combobox(win,values=['9600','4800'],state='readonly');w.set(old.get(f) or '9600')
    else:w=ttk.Entry(win,width=35);w.insert(0,old.get(f,''))
    w.grid(row=i,column=1,padx=8,pady=3);entries[f]=w
   def submit():
@@ -135,6 +145,7 @@ class KMD:
    try:
     for f in ('RX Frequency','TX Frequency'):
      value=float(record[f]);assert 0<value<1000
+    check(record)
     if record['Mode']=='DMR':
      cc=record['Color Code'];ts=record['Time Slot']
      if cc and not 0<=int(cc)<=15:raise ValueError('Color Code must be 0–15')
@@ -146,8 +157,9 @@ class KMD:
   ttk.Button(win,text='Save Channel',command=submit).grid(row=len(FIELDS),column=0,columnspan=2,pady=10)
  def update_tree(self):
   self.tree.delete(*self.tree.get_children())
-  for i,rec in enumerate(self.channels):self.tree.insert('', 'end',iid=str(i),values=[rec.get(f,'') for f in FIELDS])
- def payload(self):return {'format':'KMD_OFFLINE_PROJECT','version':VERSION,'channels':self.channels,'dmr_contacts':self.contacts,'display':{'mode':self.mode.get(),'background':self.bg,'brightness_preview':self.bright.get()},'analog_aprs':self.aprs_values(),'radio_programming_supported':False}
+  for i,rec in enumerate(self.channels):
+   if self.visible(rec):self.tree.insert('', 'end',iid=str(i),values=[rec.get(f,'') for f in FIELDS],tags=(rec.get('Mode',''),))
+ def payload(self):return {'format':'KMD_OFFLINE_PROJECT','version':VERSION,'channels':self.channels,'dmr_contacts':self.contacts,'observer':[self.tracker.lat.get(),self.tracker.lon.get()],'display':{'row_colors':self.colors,'mode':self.mode.get(),'background':self.bg,'brightness_preview':self.bright.get()},'analog_aprs':self.aprs_values(),'radio_programming_supported':False}
  def save(self):
   path=self.project or filedialog.asksaveasfilename(defaultextension='.json',filetypes=[('KMD JSON','*.json')]);
   if path:Path(path).write_text(json.dumps(self.payload(),indent=2),encoding='utf-8');self.project=path;self.status.set('Saved offline project: '+path)
@@ -158,7 +170,7 @@ class KMD:
    obj=json.loads(Path(path).read_text(encoding='utf-8'))
    if obj.get('format')!='KMD_OFFLINE_PROJECT':raise ValueError('Not a KMD offline project')
    if len(obj.get('dmr_contacts',[]))>MAX_CONTACTS:raise ValueError('Contacts exceed limit')
-   self.channels=obj.get('channels',[]);self.contacts=obj.get('dmr_contacts',[]);d=obj.get('display',{});self.mode.set(d.get('mode','Original'));self.bg=d.get('background','#FFFFFF');self.bright.set(d.get('brightness_preview',80));self.project=path;self.load_aprs(obj.get('analog_aprs',{}));self.update_tree();self.preview();self.contact_info.config(text=f'Contacts loaded: {len(self.contacts):,}');self.status.set('Opened '+path)
+   self.channels=obj.get('channels',[]);self.contacts=obj.get('dmr_contacts',[]);d=obj.get('display',{});self.mode.set(d.get('mode','Original'));self.bg=d.get('background','#FFFFFF');self.bright.set(d.get('brightness_preview',80));self.project=path;self.apply_colors(d.get("row_colors",{}));lat,lon=obj.get("observer",["",""]);self.tracker.lat.set(lat);self.tracker.lon.set(lon);self.load_aprs(obj.get('analog_aprs',{}));self.update_tree();self.preview();self.contact_info.config(text=f'Contacts loaded: {len(self.contacts):,}');self.status.set('Opened '+path)
   except Exception as e:messagebox.showerror('Open project',str(e))
  def backup(self):
   if not self.project:self.save()
@@ -199,6 +211,8 @@ class KMD:
  def validate(self):
   problems=[]
   for i,r in enumerate(self.channels,1):
+   try:check(r)
+   except (KeyError,ValueError,TypeError) as e:problems.append(f'Channel {i}: {e}')
    for f in ('RX Frequency','TX Frequency'):
     try:assert 0<float(r.get(f,0))<1000
     except (ValueError,AssertionError):problems.append(f'Channel {i}: invalid {f}')
@@ -228,6 +242,7 @@ class KMD:
    try:
     if not -limit<=float(a[key])<=limit:raise ValueError()
    except ValueError:problems.append('APRS: '+key+' must be a decimal coordinate')
+  if a['ctcss_hz'] not in ('Off','100.0'):problems.append('Select Off or 100.0 Hz')
   if len(a['comment'])>43:problems.append('APRS: comment must be 43 characters or fewer for this project profile')
   if not re.fullmatch(r'[A-Za-z0-9-]+(?:,[A-Za-z0-9-]+)*',a['path']):problems.append('APRS: path must be comma-separated aliases')
   return problems

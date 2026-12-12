@@ -1,0 +1,339 @@
+--- a/core/ui/ui_menus.c
++++ b/core/ui/ui_menus.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // The list screens and the screen table (information-architecture.md 4, 6, 8): the Hub with its six destinations,
+ // actions on a station, Contacts, Messages, Recent, Channels, Tools, Settings grouped by intent, the talk target
+ // picker, information pages and the one confirmation (factory reset, P7).
+@@ -81,14 +82,14 @@
+ 
+ // ======================= Hub =======================
+ 
+-enum { HUB_LAST_CALLER, HUB_CONTACTS, HUB_MESSAGES, HUB_RECENT, HUB_ZONES, HUB_CHANNELS, HUB_TOOLS, HUB_SETTINGS };
++enum { HUB_LAST_CALLER, HUB_CONTACTS, HUB_MESSAGES, HUB_RECENT, HUB_ZONES, HUB_CHANNELS, HUB_TOOLS, HUB_SETTINGS, HUB_APRS, HUB_SATELLITES };
+ 
+ static bool hub_has_last(void)
+ {
+ 	return !ui_has_action(ACT_CONTEXT);	// few-key boards: "Last caller" stands in for CONTEXT (7.5)
+ }
+ 
+-static uint16_t hub_count(void) { return hub_has_last() ? 8 : 7; }
++static uint16_t hub_count(void) { return hub_has_last() ? 10 : 9; }
+ 
+ static uint8_t hub_entry(uint16_t i)
+ {
+@@ -101,7 +102,8 @@
+ 		TRN(TITLE_MESSAGES, "Messages"), TRN(TITLE_RECENT, "Recent"), TRN(TITLE_ZONES, "Zones"),
+ 		TRN(TITLE_CHANNELS, "Channels"), TRN(TITLE_TOOLS, "Tools"), TRN(TITLE_SETTINGS, "Settings") };
+ 	uint8_t e = hub_entry(i);
+-	str_copy(it->label, sizeof it->label, tr(names[e]));
++	str_copy(it->label, sizeof it->label, e == HUB_APRS ? "APRS" :
++		e == HUB_SATELLITES ? "Satellites" : tr(names[e]));
+ 	item_num(it, e);
+ 	sbuf_t b;
+ 	sb_init(&b, it->value, sizeof it->value);
+@@ -122,7 +124,7 @@
+ static void hub_select(uint16_t i, bool hold)
+ {
+ 	static const uint8_t scr[] = { SCR_RECENT, SCR_CONTACTS, SCR_MESSAGES, SCR_RECENT, SCR_ZONES, SCR_CHANNELS,
+-				       SCR_TOOLS, SCR_SETTINGS };
++				       SCR_TOOLS, SCR_SETTINGS, SCR_APRS_HEARD, SCR_SATELLITE };
+ 	(void)hold;
+ 	uint8_t e = hub_entry(i);
+ 	if (e == HUB_LAST_CALLER) {
+@@ -140,11 +142,19 @@
+ 		ui_toast(TR(WHY_CHANNELS_NOT_IN_BUILD, "Channels: not in this build"));
+ 		return;
+ 	}
++	if (e == HUB_APRS && hold) {
++		ui_push(SCR_APRS, 0);
++		return;
++	}
++	if (e == HUB_SATELLITES && hold) {
++		ui_push(SCR_SATELLITE_PASSES, 0);
++		return;
++	}
+ 	ui_push(scr[e], 0);
+ }
+ 
+ static const ui_scr_def_t hub_screen = {
+-	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .hint = TRN(HINT_1_7_OPEN_BACK, "1-7 open  Back"),
++	.name = "hub", .flags = SF_LIST | SF_NUMBERED | SF_FIELD, .hint = TRN(KMD_OPEN, "1-9 open  Back"),
+ 	.count = hub_count, .item = hub_item, .select = hub_select,
+ };
+ 
+@@ -5511,7 +5521,7 @@
+ // image and the codec. From AUTHORS and platform/<platform>/THIRD_PARTY, through the header make generates
+ // (tools/gen_about.py)
+ 
+-static const char *const about_authors[] = RFOUNDRY_ABOUT_AUTHORS;
++static const char *const about_authors[] = { "Mark Caragher KE4KMD" };
+ static const char *const about_third[][2] = RFOUNDRY_ABOUT_THIRD_PARTY;
+ static uint16_t about_first;	// first line shown
+ static uint16_t about_max;	// the largest first line (from the last draw)
+@@ -5579,7 +5589,7 @@
+ 	// wider than the display and the release wrapped without its label. A release: its name, then the commit it was
+ 	// built from; any other build: the commit alone
+ 	sb_str(&b, TR(ABOUT_BODY_FIRMWARE, "Firmware: "));
+-	sb_str(&b, "RadioFoundry\n");
++	sb_str(&b, "KMD 0.4.0 BETA\nRadioFoundry base\n");
+ 	if (RFOUNDRY_RELEASE[0] != '\0') {
+ 		sb_str(&b, TR(ABOUT_BODY_RELEASE, "Release: "));
+ 		sb_str(&b, RFOUNDRY_RELEASE);
+@@ -5606,10 +5616,10 @@
+ 	// The authors (the copyright line above) are everyone who has contributed: too many to list here, so the page
+ 	// names the maintainers (AUTHORS) and says where the contributors are listed. One maintainer per line, in AUTHORS
+ 	// order: a comma-joined list wraps mid-name on every display
+-	sb_str(&b, RFOUNDRY_ABOUT_AUTHOR_COUNT > 1 ? TR(ABOUT_BODY_MAINTAINERS, "Maintainers:") :
++	sb_str(&b, (sizeof(about_authors) / sizeof(about_authors[0])) > 1 ? TR(ABOUT_BODY_MAINTAINERS, "Maintainers:") :
+ 		TR(ABOUT_BODY_MAINTAINER, "Maintainer:"));
+-	for (unsigned i = 0; i < RFOUNDRY_ABOUT_AUTHOR_COUNT; i++) {
+-		sb_chr(&b, RFOUNDRY_ABOUT_AUTHOR_COUNT > 1 ? '\n' : ' ');
++	for (unsigned i = 0; i < (sizeof(about_authors) / sizeof(about_authors[0])); i++) {
++		sb_chr(&b, (sizeof(about_authors) / sizeof(about_authors[0])) > 1 ? '\n' : ' ');
+ 		sb_str(&b, about_authors[i]);
+ 	}
+ 	sb_chr(&b, '\n');
+--- a/core/ui/ui_aprs.c
++++ b/core/ui/ui_aprs.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // Tools > APRS (docs/spec/aprs.md 10): what APRS is doing (callsign, frequency, position, next beacon, or why nothing
+ // can be sent) and the everyday choices, one row each: send now, automatic beacons, the frequency (region), the RF
+ // power (as the channel, or a level of its own), the digipeater path (the hops), our SSID, the interval, SmartBeaconing, the
+@@ -39,7 +40,7 @@
+ WEAK bool ui_svc_aprs_station_find(const char *call, aprs_station_t *out) { (void)call; (void)out; return false; }
+ WEAK bool ui_svc_aprs_range(const aprs_station_t *s, uint32_t *m, uint16_t *deg) { (void)s; (void)m; (void)deg; return false; }
+ 
+-enum { AP_SEND, AP_AUTO, AP_FREQ, AP_POWER, AP_PATH, AP_SSID, AP_INTERVAL, AP_SMART, AP_VIA, AP_KISS, AP_HEARD, AP_MUTE,
++enum { AP_SEND, AP_AUTO, AP_FREQ, AP_POWER, AP_PATH, AP_SSID, AP_INTERVAL, AP_SMART, AP_VIA, AP_KISS, AP_HEARD, AP_MUTE, AP_TONE,
+        AP_COUNT };
+ 
+ // The rows this build shows, in order: the packet rows (SSID too) only with the AX.25 backend (CONFIG_APRS_AFSK),
+@@ -61,7 +62,7 @@
+ 	AP_MUTE,	// after Stations heard: the rows above keep their digits
+ #endif
+ #if CONFIG_APRS_AFSK
+-	AP_SSID,	// set once: last
++	AP_SSID, AP_TONE,
+ #endif
+ };
+ #define N_ROWS	((uint16_t)(sizeof(rows) / sizeof(rows[0])))
+@@ -243,7 +244,7 @@
+ 		TRN(APRS_LABEL_INTERVAL, "Interval"),
+ 		TRN(APRS_LABEL_SMARTBEACONING, "SmartBeaconing"), TRN(APRS_LABEL_SEND_VIA, "Send via"),
+ 		TRN(APRS_LABEL_KISS_ON_USB, "KISS on USB"), TRN(APRS_ROW_STATIONS_HEARD, "Stations heard"),
+-		TRN(APRS_LABEL_MUTE, "Mute APRS audio") };
++		TRN(APRS_LABEL_MUTE, "Mute APRS audio"), TRN(KMD_TONE, "144.39 TX tone") };
+ 	aprs_view_t v;
+ 	aprs_cfg_t c;
+ 	bool built = ui_svc_aprs_view(&v);
+@@ -313,6 +314,7 @@
+ 	case AP_SMART: sb_str(&b, c.smart ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
+ 	case AP_VIA: sb_str(&b, tr(via_names[c.via < APRS_VIA_COUNT ? c.via : 0])); break;
+ 	case AP_KISS: sb_str(&b, c.kiss ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
++	case AP_TONE: sb_str(&b, c.kmd_tone_off ? TR(VALUE_OFF, "Off") : "100.0 Hz"); break;
+ 	case AP_MUTE: sb_str(&b, c.mute ? TR(VALUE_ON, "On") : TR(VALUE_OFF, "Off")); break;
+ 	case AP_HEARD:
+ 		if (!CONFIG_APRS_RX) {
+@@ -381,6 +383,7 @@
+ 	case AP_SMART: c.smart = !c.smart; break;
+ 	case AP_VIA: c.via = (uint8_t)((c.via + 1u) % APRS_VIA_COUNT); break;
+ 	case AP_KISS: c.kiss = !c.kiss; break;
++	case AP_TONE: c.kmd_tone_off = !c.kmd_tone_off; break;
+ 	case AP_MUTE: c.mute = !c.mute; break;
+ 	case AP_HEARD:
+ 		if (!CONFIG_APRS_RX) {
+@@ -449,7 +452,7 @@
+ }
+ 
+ const ui_scr_def_t ui_aprs_heard_screen = {
+-	.name = "aprs-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(APRS_TITLE_HEARD, "Heard"),
++	.name = "aprs-heard", .flags = SF_LIST | SF_FIELD, .prefix = TRN(KMD_APRS_LIST, "APRS"),
+ 	.hint = TRN(HINT_BACK, "Back"),
+ 	.empty = TRN(APRS_EMPTY_NOTHING_HEARD, "Nothing heard yet"),
+ 	.count = heard_count, .item = heard_item, .select = heard_select,
+@@ -588,7 +591,7 @@
+ }
+ #endif
+ const ui_scr_def_t ui_aprs_station_screen = {
+-	.name = "aprs-station", .flags = SF_LIST | SF_FIELD, .prefix = TRN(APRS_TITLE_HEARD, "Heard"),
++	.name = "aprs-station", .flags = SF_LIST | SF_FIELD, .prefix = TRN(KMD_APRS_LIST, "APRS"),
+ 	.hint = TRN(HINT_OK_CHOOSE_BACK, "OK choose  Back"),
+ 	.count = station_count, .item = station_item, .select = station_select, .title = station_title,
+ };
+--- a/core/settings/settings.h
++++ b/core/settings/settings.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // The radio's own settings, kept across power cycles (docs/spec/settings-store.md): where the radio was (zone,
+ // channel, VFO), the VFO's settings and the user's preferences. Stored as versioned records appended to a ring of
+ // flash sectors (board.flash->map settings area): a record is valid only once its commit word is programmed, so a
+@@ -488,6 +489,7 @@
+ #define SETTINGS_APRS2_DMR_UDT		0x08u	// digital APRS as an ETSI UDT location (else Motorola LRRP)
+ #define SETTINGS_APRS2_TO_IS		0x10u	// our own beacons to APRS-IS through the host helper
+ #define SETTINGS_APRS2_DMR_GPS		0x20u	// our position in DMR voice calls (ETSI GPS Info LC, CONFIG_DMR_GPS)
++#define SETTINGS_KMD_TONE_OFF 0x80u // aprs_flags2, North American APRS
+ #define SETTINGS_APRS2_MUTE		0x40u	// the speaker stays off on the APRS frequency (decoding goes on)
+ // aprs_misc bit 7: the position service's settings are set (core/position: aprs_lat, aprs_lon, aprs_alt_m,
+ // aprs_pos_src, the ambiguity and SETTINGS_APRS2_DMR_GPS). They are also taken when aprs_stored is 1
+--- a/core/aprs/aprs.h
++++ b/core/aprs/aprs.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // The APRS engine (docs/spec/aprs.md): who we are, where we are, when to beacon, what to send, and what was heard.
+ // It runs in the radio task (aprs_tick from radio_sm_poll); the radio core does the RF part of a transmission
+ // (aprs_rf_*: CSMA on the APRS frequency, keying, back to the user's channel). The UI, the debug link and the host
+@@ -75,6 +76,7 @@
+ 	bool igate;		// RF -> APRS-IS
+ 	bool igate_tx;		// APRS-IS -> RF
+ 	uint8_t digi;		// aprs_digi_mode_t
++	bool kmd_tone_off;
+ 	bool mute;		// the speaker stays off on the APRS frequency in FM; decoding goes on, Monitor plays it
+ } aprs_cfg_t;	// where our position comes from and its ambiguity: the position service's settings (position.h)
+ 
+@@ -181,6 +183,7 @@
+ 	uint32_t hz;
+ 	bool narrow;
+ 	uint8_t level;
++	bool kmd_va;
+ 	const uint8_t *tones;
+ 	uint16_t nbits;
+ } aprs_rf_job_t;
+--- a/core/aprs/aprs.c
++++ b/core/aprs/aprs.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // The APRS engine (aprs.h): the settings, the beacon triggers and the view. What a beacon is sent with is a backend's:
+ // AX.25 / AFSK on FM (aprs_ax25.c, CONFIG_APRS_AFSK) and position reports over DMR (aprs_dmr.c, CONFIG_APRS_DMR);
+ // either works without the other. The state and its lock are in aprs_int.h. Settings and codeplug reads take the
+@@ -62,6 +63,7 @@
+ 	c->messaging = (f2 & SETTINGS_APRS2_MESSAGING) != 0;
+ 	c->dmr_udt = (f2 & SETTINGS_APRS2_DMR_UDT) != 0;
+ 	c->to_is = (f2 & SETTINGS_APRS2_TO_IS) != 0;
++	c->kmd_tone_off = (f2 & SETTINGS_KMD_TONE_OFF) != 0;
+ 	c->mute = (f2 & SETTINGS_APRS2_MUTE) != 0;
+ 	c->region = s->aprs_region < APRS_REGION_COUNT ? s->aprs_region : APRS_REGION_NA;
+ 	c->ssid = s->aprs_ssid <= 15 ? s->aprs_ssid : APRS_SSID_DEFAULT;
+@@ -98,6 +100,7 @@
+ 	s->aprs_flags2 = (uint8_t)((c->igate ? SETTINGS_APRS2_IGATE : 0) | (c->igate_tx ? SETTINGS_APRS2_IGATE_TX : 0) |
+ 				   (c->messaging ? SETTINGS_APRS2_MESSAGING : 0) |
+ 				   (c->dmr_udt ? SETTINGS_APRS2_DMR_UDT : 0) | (c->to_is ? SETTINGS_APRS2_TO_IS : 0) |
++				   (c->kmd_tone_off ? SETTINGS_KMD_TONE_OFF : 0) |
+ 				   (c->mute ? SETTINGS_APRS2_MUTE : 0) |
+ 				   (s->aprs_flags2 & SETTINGS_APRS2_DMR_GPS));
+ 	s->aprs_region = c->region;
+--- a/core/aprs/aprs_ax25.c
++++ b/core/aprs/aprs_ax25.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // APRS on FM (aprs.h, aprs_int.h): everything AX.25. Who we are (the callsign), the frame queue and the AFSK jobs the
+ // radio core sends, our packets (position, status, messages with acks), the KISS TNC and APRS-IS lines on the host
+ // port, and receive (the demodulator, station list, messages to us, digipeater, iGate). Built with CONFIG_APRS_AFSK;
+@@ -1156,6 +1157,7 @@
+ 	hdlc_enc_flags(&e, TAIL_FLAGS - 1u);	// room checked above
+ 	aprs_s.taken = n;
+ 	job->hz = aprs_cfg_freq(&aprs_s.cfg);
++	job->kmd_va = job->hz == 144390000u && !aprs_s.cfg.kmd_tone_off;
+ 	job->narrow = aprs_s.cfg.narrow;
+ 	job->level = aprs_s.cfg.level;
+ 	job->tones = aprs_s.tones;
+--- a/core/radio/radio_sm.c
++++ b/core/radio/radio_sm.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // The radio core's state machine: channel / zone / VFO selection, software squelch, PTT checks and the TX timer,
+ // and the everyday features around them (docs/spec/radio-features.md): scan, busy channel lockout, roger beep and
+ // 1750 Hz burst, VOX, beeps, the battery monitor and receiver battery saving.
+@@ -6311,7 +6312,7 @@
+ 		// APRS's own power level when it has one, else the radio's current one (a temporary change included), as for
+ 		// PTT. The settings' default (the board's default power) ignored a lowered level
+ 		if (!key_tx(sm, sm->aprs_job.hz, sm->aprs_job.narrow ? RADIO_BW_12K5 : RADIO_BW_25K,
+-				     aprs_tx_power(sm->view.power), &none)) {
++				     aprs_tx_power(sm->view.power), sm->aprs_job.kmd_va ? &(const subtone_t){ TONE_CTCSS, 1000 } : &none)) {
+ 			aprs_rf_end(sm, APRS_RF_NO_KEY, now_ms);
+ 		}
+ 		break;
+--- a/core/ui/ui_screens.c
++++ b/core/ui/ui_screens.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // Home, quick settings and the boot splash, laid out from the display size (docs/ux/information-architecture.md 3, 5;
+ // docs/ux/wireframes). Regions top to bottom: status strip, place, talk target, activity, hint row.
+ #include <string.h>
+@@ -46,7 +47,7 @@
+ 		return;
+ 	}
+ 	static const color_t acc[UI_ACCENT_COUNT] = {
+-		[UI_ACCENT_DEFAULT] = RGB565(216, 216, 216),
++		[UI_ACCENT_DEFAULT] = RGB565(100, 200, 255),
+ 		[UI_ACCENT_RED] = RGB565(240, 112, 112),
+ 		[UI_ACCENT_ORANGE] = RGB565(255, 160, 64),
+ 		[UI_ACCENT_YELLOW] = RGB565(255, 208, 0),
+@@ -909,10 +910,10 @@
+ // The wordmark: "Radio" in the accent color, "Foundry" in the text color, centered; returns its height
+ static int draw_wordmark(const font_t *f, int y)
+ {
+-	int w1 = gfx_text_width(f, "Radio") + 1, w = w1 + gfx_text_width(f, "Foundry");
++	int w1 = gfx_text_width(f, "KMD ") + 1, w = w1 + gfx_text_width(f, "DM-32UV");
+ 	int x = (gfx_width() - w) / 2;
+-	gfx_text(f, x, y, "Radio", gfx_bpp() == 1 ? ui_col.fg : AMBER);
+-	gfx_text(f, x + w1, y, "Foundry", ui_col.fg);
++	gfx_text(f, x, y, "KMD ", gfx_bpp() == 1 ? ui_col.fg : AMBER);
++	gfx_text(f, x + w1, y, "DM-32UV", ui_col.fg);
+ 	return f->h;
+ }
+ 
+--- a/boards/dm32/board.c
++++ b/boards/dm32/board.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // Baofeng DM-32UV: board descriptor, IO mux and reset-time pin levels, key map
+ #include "board.h"
+ #include "config.h"
+@@ -26,6 +27,8 @@
+ static const band_t bands[] = {
+ 	{ 136000000, 174000000, true },
+ 	{ 400000000, 480000000, true },
++	{ 222000000, 225000000, false }, // KMD 1.25 m receiver, no calibrated TX profile
++	{ 26965000, 27405000, false }, // KMD US CB AM receive only
+ #if CONFIG_AM_RX
+ 	{ 108000000, 136000000, false },	// the air band, AM receive only (docs/spec/airband-and-broadcast.md 3)
+ #endif
+--- a/core/radio/radio_am.c
++++ b/core/radio/radio_am.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: MIT
+ // Copyright (c) 2026 The RadioFoundry Authors
++// Copyright (c) 2026 Mark Caragher (KMD changes)
+ // Air band AM receive helpers (radio_am.h; docs/spec/airband-and-broadcast.md 3)
+ #include "board.h"
+ #include "radio/radio_am.h"
+@@ -7,7 +8,8 @@
+ 
+ bool radio_am_band(uint32_t hz)
+ {
+-	return hz >= RADIO_AM_LO_HZ && hz < RADIO_AM_HI_HZ;
++	return (hz >= RADIO_AM_LO_HZ && hz < RADIO_AM_HI_HZ) ||
++		(hz >= 26965000u && hz <= 27405000u); // KMD CB reception, never transmit
+ }
+ 
+ bool radio_am_capable(void)
